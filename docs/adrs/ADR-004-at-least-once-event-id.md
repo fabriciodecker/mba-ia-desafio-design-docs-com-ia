@@ -12,7 +12,7 @@ Garantir exactly-once entre sistemas independentes exigiria coordenação e um p
 
 ## Decisão
 
-Adotar entrega at-least-once e gerar um UUID para cada evento na inserção da outbox. Enviar o UUID no header `X-Event-Id`, permitindo que clientes deduplicassem entregas repetidas.
+Adotar entrega at-least-once e gerar um UUID (Universally Unique Identifier) para cada evento na inserção da outbox. Enviar o UUID (Universally Unique Identifier) no header `X-Event-Id`, permitindo que clientes deduplicassem entregas repetidas.
 
 ## Alternativas Consideradas
 

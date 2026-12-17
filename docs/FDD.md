@@ -1,8 +1,8 @@
-# FDD - Feature Design Document
+# FDD (Feature Design Document)
 
 ## Contexto e motivação técnica
 
-Esta feature cria notificações outbound para mudanças de status de pedidos sem executar HTTP dentro da transação principal. A alteração está ligada ao [método changeStatus](/home/fabricio/work/desenv/private/mba_ia/desafios/mba-ia-desafio-design-docs-com-ia/src/modules/orders/order.service.ts:126), que já atualiza pedido, histórico e estoque dentro de `Prisma.$transaction`.
+Esta feature cria notificações outbound para mudanças de status de pedidos sem executar HTTP (Hypertext Transfer Protocol) dentro da transação principal. A alteração está ligada ao [método changeStatus](../src/modules/orders/order.service.ts#L126), que já atualiza pedido, histórico e estoque dentro de `Prisma.$transaction`.
 
 ## Objetivos técnicos
 
@@ -10,12 +10,12 @@ Esta feature cria notificações outbound para mudanças de status de pedidos se
 - Processar entregas em um worker separado.
 - Preservar um snapshot estável do evento.
 - Assinar e entregar payloads com identificadores e headers consistentes.
-- Retentar falhas e registrar DLQ.
+- Retentar falhas e registrar DLQ (Dead Letter Queue).
 - Reutilizar autenticação, erros, logging e validação existentes.
 
 ## Escopo e exclusões
 
-Incluem CRUD de endpoints, deliveries, replay administrativo, outbox, worker, retries e HMAC.
+Incluem CRUD (Create, Read, Update, Delete) de endpoints, deliveries, replay administrativo, outbox, worker, retries e HMAC (Hash-based Message Authentication Code).
 
 Ficam fora: dashboard visual, email, inbound webhooks, rate limiting de saída imediato e garantia de ordenação global.
 
@@ -23,8 +23,8 @@ Ficam fora: dashboard visual, email, inbound webhooks, rate limiting de saída i
 
 O desenho em Prisma deve contemplar:
 
-- `WebhookEndpoint`: `id`, `customerId`, `url`, `secretHash?` ou secret cifrada, `active`, `eventStatuses`, `createdAt`, `updatedAt`.
-- `WebhookOutbox`: `id` UUID, `eventId` UUID, `webhookId`, `customerId`, `payload` JSON/texto, `status`, `attemptCount`, `nextAttemptAt`, `lastError`, `createdAt`, `updatedAt`.
+- `WebhookEndpoint`: `id`, `customerId`, `url`, `currentSecretCiphertext`, `previousSecretCiphertext?`, `previousSecretExpiresAt?`, `active`, `eventStatuses`, `createdAt`, `updatedAt`. A secret precisa ser recuperável para calcular HMAC; um hash não serve para assinar deliveries. O mecanismo e a chave de cifragem em repouso ainda precisam ser definidos.
+- `WebhookOutbox`: `id` UUID (Universally Unique Identifier), `eventId` UUID (Universally Unique Identifier), `webhookId`, `customerId`, `payload` JSON (JavaScript Object Notation)/texto, `status`, `attemptCount`, `nextAttemptAt`, `lastError`, `createdAt`, `updatedAt`.
 - `WebhookDelivery`: `id`, `outboxId`, `attempt`, `statusCode`, `response`, `error`, `responseTimeMs`, `deliveredAt`.
 - `WebhookDeadLetter`: `id`, `outboxId`, `payload`, `failureReason`, `failedAt`.
 
@@ -39,8 +39,8 @@ Os estados da outbox são `PENDING`, `PROCESSING`, `DELIVERED` e `FAILED`.
 3. Debita ou repõe estoque conforme `order.status.ts`.
 4. Atualiza o pedido e cria o registro de histórico.
 5. Lista endpoints ativos do customer cujo filtro contém o novo status.
-6. Para cada endpoint elegível, renderiza o payload JSON snapshot.
-7. Gera UUID da outbox e do `eventId`.
+6. Para cada endpoint elegível, renderiza o payload JSON (JavaScript Object Notation) snapshot.
+7. Gera UUID (Universally Unique Identifier) da outbox e do `eventId`.
 8. Insere na outbox antes do commit.
 
 Se a outbox falhar, a transação faz rollback do pedido, histórico e estoque. Não existe status confirmado sem evento registrado quando há webhook elegível.
@@ -51,27 +51,27 @@ Se a outbox falhar, a transação faz rollback do pedido, histórico e estoque. 
 2. Buscar `PENDING` com `nextAttemptAt <= now`, mais antigo primeiro, em lote pequeno.
 3. Marcar `PROCESSING`.
 4. Construir request com payload armazenado.
-5. Executar HTTP com timeout de 10 segundos.
+5. Executar HTTP (Hypertext Transfer Protocol) com timeout de 10 segundos.
 6. Em sucesso, marcar `DELIVERED` e registrar delivery.
-7. Em falha, incrementar tentativa e calcular o próximo retry.
+7. Em falha, incrementar tentativa; agendar o próximo retry enquanto o total for menor que cinco, ou mover para DLQ após a quinta falha.
 
-O worker será entry-point separado `src/worker.ts`, com instância Prisma própria. Não será executado dentro de `src/server.ts`.
+O worker será um novo entry point proposto em `src/worker.ts` (arquivo a criar), com instância Prisma própria. Não será executado dentro de `src/server.ts`.
 
 ### 3. Retry
 
-A progressão é `1m`, `5m`, `30m`, `2h`, `12h`, totalizando cinco tentativas.
+A primeira tentativa ocorre imediatamente. Se falhar, as quatro tentativas seguintes ocorrem após `1m`, `5m`, `30m` e `2h`, respectivamente. Na quinta falha, o evento vai para a DLQ. A transcrição também cita um intervalo de `12h`, mas isso exigiria uma sexta tentativa; esta especificação segue a decisão de cinco tentativas totais e não aplica esse quinto intervalo.
 
-Cada falha registra status HTTP ou erro de rede, tempo de resposta e motivo. A próxima execução só acontece depois de `nextAttemptAt`.
+Cada falha registra status HTTP (Hypertext Transfer Protocol) ou erro de rede, tempo de resposta e motivo. A próxima execução só acontece depois de `nextAttemptAt`.
 
-### 4. DLQ
+### 4. DLQ (Dead Letter Queue)
 
 Na quinta falha, copiar payload e motivo para `WebhookDeadLetter` e marcar a entrada da outbox como removida da fila ativa.
 
-### 5. Replay da DLQ
+### 5. Replay da DLQ (Dead Letter Queue)
 
 `POST /admin/webhooks/dead-letter/:id/replay` exige role `ADMIN`.
 
-1. Validar existência da DLQ.
+1. Validar existência da DLQ (Dead Letter Queue).
 2. Criar ou reativar entrada na outbox como `PENDING`.
 3. Resetar tentativa para zero.
 4. Registrar qual usuário realizou o replay.
@@ -95,19 +95,20 @@ Na quinta falha, copiar payload e motivo para `WebhookDeadLetter` e marcar a ent
 
 Não incluir itens do pedido no payload.
 
-## Headers HTTP
+## Headers HTTP (Hypertext Transfer Protocol)
 
 - `Content-Type: application/json`
 - `X-Event-Id: <UUID>`
-- `X-Signature: <HMAC-SHA256>`
-- `X-Timestamp: <timestamp ISO 8601 do envio>`
+- `X-Signature: <HMAC-SHA256 calculado com a secret atual>`
+- `X-Signature-Previous: <HMAC-SHA256 calculado com a secret anterior, somente durante as 24h de grace period>`
+- `X-Timestamp: <timestamp ISO (International Organization for Standardization) 8601 do envio>`
 - `X-Webhook-Id: <UUID do endpoint>`
 
-A assinatura deve ser calculada sobre o corpo JSON exato enviado.
+Cada assinatura deve ser calculada sobre o corpo JSON (JavaScript Object Notation) exato enviado. Durante o grace period, o receptor pode validar a assinatura correspondente à secret nova ou à anterior; depois de 24 horas, `X-Signature-Previous` deixa de ser enviado.
 
 ## Contratos públicos
 
-Todos os endpoints são prefixados por `/api/v1` e exigem Bearer JWT, exceto indicação contrária.
+Todos os endpoints são prefixados por `/api/v1` e exigem Bearer JWT (JSON Web Token), exceto indicação contrária.
 
 ### POST /api/v1/webhooks
 
@@ -190,6 +191,22 @@ Response `204 No Content`, sem corpo.
 
 Status adicionais: `401`, `404`.
 
+### POST /api/v1/webhooks/:id/rotate-secret
+
+Request: sem corpo.
+
+Response `200 OK`:
+
+```json
+{
+  "id": "d3a22e31-0ac7-46ec-bb8a-3ff8a4e13f6a",
+  "secret": "nova-secret-retornada-apenas-nesta-resposta",
+  "previousSecretValidUntil": "2026-11-21T14:30:00.000Z"
+}
+```
+
+A nova secret é exibida somente nesta resposta. A secret anterior permanece disponível ao worker para gerar `X-Signature-Previous` até `previousSecretValidUntil`. Status adicionais: `401`, `404`.
+
 ### GET /api/v1/webhooks/:id/deliveries
 
 Response `200 OK`:
@@ -201,7 +218,13 @@ Response `200 OK`:
       "eventId": "3c2b76f4-1ca1-4e3a-b4d5-7efec0edb4b1",
       "status": "DELIVERED",
       "attempt": 1,
+      "payload": {
+        "event_id": "3c2b76f4-1ca1-4e3a-b4d5-7efec0edb4b1",
+        "event_type": "order.status_changed"
+      },
       "httpStatus": 200,
+      "response": "accepted",
+      "error": null,
       "responseTimeMs": 182,
       "deliveredAt": "2026-11-20T14:32:12.000Z"
     }
@@ -210,7 +233,7 @@ Response `200 OK`:
 }
 ```
 
-Payload e resposta externa podem ser armazenados conforme a capacidade definida na implementação. Status adicionais: `401`, `404`.
+O histórico retorna até os 100 deliveries mais recentes, incluindo payload enviado, resposta externa ou erro e tempo de resposta. Status adicionais: `401`, `404`.
 
 ### POST /api/v1/admin/webhooks/dead-letter/:id/replay
 
@@ -229,28 +252,28 @@ Status adicionais: `401`, `403`, `404`.
 
 ## Matriz de erros previstos
 
-| HTTP | Código | Situação |
+| HTTP (Hypertext Transfer Protocol) | Código | Situação |
 | --- | --- | --- |
-| 400 | `WEBHOOK_INVALID_URL` | URL não é HTTPS ou não atende ao schema. |
-| 400 | `WEBHOOK_PAYLOAD_TOO_LARGE` | Payload excede 64 KB. |
+| 400 | `WEBHOOK_INVALID_URL` | URL (Uniform Resource Locator) não é HTTPS (Hypertext Transfer Protocol Secure) ou não atende ao schema. |
+| 400 | `WEBHOOK_PAYLOAD_TOO_LARGE` | Payload excede 64 KB (kilobytes). |
 | 400 | `WEBHOOK_SECRET_REQUIRED` | Operação exige secret presente ou ativa. |
-| 401 | `UNAUTHORIZED` | JWT ausente ou inválido. |
-| 403 | `FORBIDDEN` | Replay sem role `ADMIN`. |
+| 401 | `WEBHOOK_UNAUTHORIZED` | JWT (JSON Web Token) ausente ou inválido. |
+| 403 | `WEBHOOK_FORBIDDEN` | Replay sem role `ADMIN`. |
 | 404 | `WEBHOOK_NOT_FOUND` | Endpoint não encontrado. |
-| 404 | `WEBHOOK_DEAD_LETTER_NOT_FOUND` | Item da DLQ não encontrado. |
+| 404 | `WEBHOOK_DEAD_LETTER_NOT_FOUND` | Item da DLQ (Dead Letter Queue) não encontrado. |
 | 409 | `WEBHOOK_DUPLICATE_EVENT` | Evento já registrado ou replay duplicado. |
 | 422 | `WEBHOOK_INACTIVE` | Endpoint inativo não pode ser enviado. |
 
-Erros devem estender `AppError` para serem tratados pelo [error.middleware.ts](/home/fabricio/work/desenv/private/mba_ia/desafios/mba-ia-desafio-design-docs-com-ia/src/middlewares/error.middleware.ts).
+Erros devem estender `AppError` para serem tratados pelo [error.middleware.ts](../src/middlewares/error.middleware.ts).
 
 ## Estratégias de resiliência
 
-- HTTP timeout: 10 segundos.
-- Backoff: `1m`, `5m`, `30m`, `2h`, `12h`.
-- Máximo de cinco tentativas.
+- HTTP (Hypertext Transfer Protocol) timeout: 10 segundos.
+- Máximo de cinco tentativas totais, incluindo a tentativa inicial.
+- Backoff entre tentativas: `1m`, `5m`, `30m` e `2h`; o intervalo de `12h` citado na transcrição não é aplicável sem exceder o teto de tentativas.
 - Lotear poucos eventos por execução.
 - Polling de 2 segundos.
-- DLQ separada após falha permanente.
+- DLQ (Dead Letter Queue) separada após falha permanente.
 - Replay manual mantém `X-Event-Id` original.
 - Rotação: secret antiga válida por 24 horas.
 
@@ -277,9 +300,9 @@ Correlacionar pedido, evento, endpoint e delivery com `requestId`, `eventId`, `o
 ## Dependências e compatibilidade
 
 - Node.js >=20 e TypeScript conforme `package.json`.
-- Express, Prisma, Zod, Pino e JWT existentes.
+- Express, Prisma, Zod, Pino e JWT (JSON Web Token) existentes.
 - MySQL como banco transacional e outbox.
-- UUID seguindo o padrão já usado em `prisma/schema.prisma`.
+- UUID (Universally Unique Identifier) seguindo o padrão já usado em `prisma/schema.prisma`.
 - `@/api/v1` não é usado no projeto atual: os módulos usam `/api/v1` no app.
 
 ## Integração com o sistema existente
@@ -294,13 +317,13 @@ Reutilizar `canTransition` e os estados para confirmar transições válidas ant
 
 ### prisma/schema.prisma
 
-Adicionar modelos da outbox, delivery, endpoint e DLQ, usando UUID e índices em status e timestamp.
+Adicionar modelos da outbox, delivery, endpoint e DLQ (Dead Letter Queue), usando UUID (Universally Unique Identifier) e índices em status e timestamp.
 
 ### src/modules/orders/order.routes.ts
 
 A criação de evento continua iniciada pela rota PATCH de status existente. Não deve haver endpoint público de reenvio síncrono no módulo de orders.
 
-### src/modules/webhooks
+### src/modules/webhooks (novo módulo proposto)
 
 Seguir o padrão dos módulos existentes, com controller, service, repository, routes e schemas.
 
@@ -318,9 +341,9 @@ Usar Pino com os campos de correlação e redaction existentes.
 
 ### src/routes/index.ts
 
-Registrar os routers de webhook no router raiz da API.
+Registrar os routers de webhook no router raiz da API (Application Programming Interface).
 
-### src/worker.ts
+### src/worker.ts (novo arquivo proposto)
 
 Criar entry-point separado, carregar o mesmo banco e instanciar PrismaClient próprio.
 
@@ -330,12 +353,12 @@ Criar entry-point separado, carregar o mesmo banco e instanciar PrismaClient pr�
 - A outbox é criada na mesma transação que o status.
 - O worker é executado separadamente.
 - Polling ocorre a cada 2 segundos.
-- Cada payload tem menos de 64 KB.
-- HMAC usa secret do endpoint e corpo bruto.
-- URL HTTP é rejeitada.
+- Cada payload tem menos de 64 KB (kilobytes).
+- HMAC (Hash-based Message Authentication Code) usa secret do endpoint e corpo bruto.
+- URL (Uniform Resource Locator) HTTP (Hypertext Transfer Protocol) é rejeitada.
 - Os headers obrigatórios estão presentes.
 - Retry usa a sequência fechada.
-- A DLQ preserva payload e motivo.
+- A DLQ (Dead Letter Queue) preserva payload e motivo.
 - Replay exige `ADMIN` e gera log de auditoria.
 - Pino não registra secret.
 
@@ -345,5 +368,5 @@ Criar entry-point separado, carregar o mesmo banco e instanciar PrismaClient pr�
 - **Perda de evento:** outbox transacional.
 - **Travamento do worker:** timeout de 10 segundos e lotes pequenos.
 - **Secret vazada:** secreto por endpoint e rotação.
-- **Backlog:** métricas e DLQ.
+- **Backlog:** métricas e DLQ (Dead Letter Queue).
 - **Ordem quebrada:** operar com único worker na fase inicial e revisar antes da escala.
