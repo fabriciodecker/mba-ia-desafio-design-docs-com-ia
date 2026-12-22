@@ -53,19 +53,19 @@ Se a outbox falhar, a transação faz rollback do pedido, histórico e estoque. 
 4. Construir request com payload armazenado.
 5. Executar HTTP (Hypertext Transfer Protocol) com timeout de 10 segundos.
 6. Em sucesso, marcar `DELIVERED` e registrar delivery.
-7. Em falha, incrementar tentativa; agendar o próximo retry enquanto o total for menor que cinco, ou mover para DLQ após a quinta falha.
+7. Em falha, incrementar o contador e agendar os retries após `1m`, `5m`, `30m`, `2h` e `12h`, nessa ordem. Se o envio após o intervalo de `12h` falhar, mover para DLQ. O RFC registra como questão em aberto se a contagem de cinco tentativas inclui a inicial.
 
 O worker será um novo entry point proposto em `src/worker.ts` (arquivo a criar), com instância Prisma própria. Não será executado dentro de `src/server.ts`.
 
 ### 3. Retry
 
-A primeira tentativa ocorre imediatamente. Se falhar, as quatro tentativas seguintes ocorrem após `1m`, `5m`, `30m` e `2h`, respectivamente. Na quinta falha, o evento vai para a DLQ. A transcrição também cita um intervalo de `12h`, mas isso exigiria uma sexta tentativa; esta especificação segue a decisão de cinco tentativas totais e não aplica esse quinto intervalo.
+A primeira tentativa ocorre imediatamente. Se falhar, executar retries após `1m`, `5m`, `30m`, `2h` e `12h`, respectivamente. A DLQ recebe o evento somente se também falhar o envio após o intervalo de `12h`. Isso corresponde a cinco retries além da tentativa inicial; o RFC mantém em aberto se a expressão “cinco tentativas” da reunião inclui ou não a inicial.
 
 Cada falha registra status HTTP (Hypertext Transfer Protocol) ou erro de rede, tempo de resposta e motivo. A próxima execução só acontece depois de `nextAttemptAt`.
 
 ### 4. DLQ (Dead Letter Queue)
 
-Na quinta falha, copiar payload e motivo para `WebhookDeadLetter` e marcar a entrada da outbox como removida da fila ativa.
+Após falha do retry executado depois do intervalo de `12h`, copiar payload e motivo para `WebhookDeadLetter` e marcar a entrada da outbox como removida da fila ativa.
 
 ### 5. Replay da DLQ (Dead Letter Queue)
 
@@ -269,8 +269,8 @@ Erros devem estender `AppError` para serem tratados pelo [error.middleware.ts](.
 ## Estratégias de resiliência
 
 - HTTP (Hypertext Transfer Protocol) timeout: 10 segundos.
-- Máximo de cinco tentativas totais, incluindo a tentativa inicial.
-- Backoff entre tentativas: `1m`, `5m`, `30m` e `2h`; o intervalo de `12h` citado na transcrição não é aplicável sem exceder o teto de tentativas.
+- Tentativa inicial imediata, seguida de retries após `1m`, `5m`, `30m`, `2h` e `12h`.
+- Mover para DLQ (Dead Letter Queue) após falha do retry após `12h`; a contagem total de tentativas, incluindo ou não a inicial, está em aberto no RFC (Request for Comments).
 - Lotear poucos eventos por execução.
 - Polling de 2 segundos.
 - DLQ (Dead Letter Queue) separada após falha permanente.
@@ -357,7 +357,7 @@ Criar entry-point separado, carregar o mesmo banco e instanciar PrismaClient pr�
 - HMAC (Hash-based Message Authentication Code) usa secret do endpoint e corpo bruto.
 - URL (Uniform Resource Locator) HTTP (Hypertext Transfer Protocol) é rejeitada.
 - Os headers obrigatórios estão presentes.
-- Retry usa a sequência fechada.
+- Retry usa a sequência fechada `1m`, `5m`, `30m`, `2h`, `12h`, e a DLQ (Dead Letter Queue) ocorre após falha do envio posterior ao intervalo de `12h`.
 - A DLQ (Dead Letter Queue) preserva payload e motivo.
 - Replay exige `ADMIN` e gera log de auditoria.
 - Pino não registra secret.

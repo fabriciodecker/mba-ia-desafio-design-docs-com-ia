@@ -11,7 +11,7 @@
 | PRD-FR-07 | docs/PRD.md | Requisito Funcional | Não criar outbox sem webhook interessado no status | TRANSCRICAO | [09:34] Bruno |
 | PRD-FR-08 | docs/PRD.md | Requisito Funcional | Salvar payload renderizado como snapshot | TRANSCRICAO | [09:52] Larissa |
 | PRD-FR-09 | docs/PRD.md | Requisito Funcional | Entregar payload JSON (JavaScript Object Notation) com headers definidos | TRANSCRICAO | [09:43] Diego |
-| PRD-FR-10 | docs/PRD.md | Requisito Funcional | Cinco tentativas totais; a lista de cinco intervalos na reunião conflita com esse teto | TRANSCRICAO | [09:17] Larissa |
+| PRD-FR-10 | docs/PRD.md | Requisito Funcional | Retry após 1m/5m/30m/2h/12h; contagem total de tentativas em aberto no RFC | TRANSCRICAO | [09:17] Larissa |
 | PRD-FR-11 | docs/PRD.md | Requisito Funcional | Mover falhas permanentes para DLQ (Dead Letter Queue) | TRANSCRICAO | [09:17] Diego |
 | PRD-FR-12 | docs/PRD.md | Requisito Funcional | Replay manual protegido por ADMIN (Administrator) e auditado | TRANSCRICAO | [09:36] Sofia |
 | PRD-FR-13 | docs/PRD.md | Requisito Funcional | Consultar últimos 100 deliveries com resultado, payload, resposta e tempo | TRANSCRICAO | [09:34] Marcos |
@@ -67,14 +67,14 @@
 | RFC-RISK-02 | docs/RFC.md | Risco | Falhas de rede podem causar duplicidade; receptor deduplica por event ID | TRANSCRICAO | [09:24] Diego; [09:26] Larissa |
 | RFC-RISK-03 | docs/RFC.md | Risco | Exposição de dados e secrets exige assinatura, HTTPS e isolamento por endpoint | TRANSCRICAO | [09:19] Sofia; [09:21] Sofia |
 | ADR-001 | docs/adrs/ADR-001-outbox-no-mysql.md | Decisão | Outbox no MySQL na mesma transação | TRANSCRICAO | [09:06] Diego |
-| ADR-002 | docs/adrs/ADR-002-retry-backoff-dlq.md | Decisão | Cinco tentativas com backoff e DLQ (Dead Letter Queue) separada | TRANSCRICAO | [09:17] Diego |
+| ADR-002 | docs/adrs/ADR-002-retry-backoff-dlq.md | Decisão | Backoff 1m/5m/30m/2h/12h e DLQ após falha do retry final; contagem de tentativas em aberto no RFC | TRANSCRICAO | [09:17] Diego |
 | ADR-003 | docs/adrs/ADR-003-hmac-sha256-secret-por-endpoint.md | Decisão | HMAC-SHA256 (Hash-based Message Authentication Code with Secure Hash Algorithm 256-bit), secret por endpoint e dupla assinatura durante o grace period | TRANSCRICAO | [09:20] Sofia; [09:21] Sofia |
 | ADR-004 | docs/adrs/ADR-004-at-least-once-event-id.md | Decisão | At-least-once com X-Event-Id | TRANSCRICAO | [09:25] Diego |
 | ADR-005 | docs/adrs/ADR-005-worker-separado-polling.md | Decisão | Worker separado com polling de 2 segundos | TRANSCRICAO | [09:09] Diego |
 | ADR-006 | docs/adrs/ADR-006-reuso-padroes-projeto.md | Decisão | Reuso dos padrões existentes | TRANSCRICAO | [09:30] Larissa |
 | FDD-FLOW-01 | docs/FDD.md | Fluxo Técnico | Outbox inserida dentro da transação | TRANSCRICAO | [09:40] Bruno |
 | FDD-FLOW-02 | docs/FDD.md | Fluxo Técnico | Payload renderizado no momento da mudança | TRANSCRICAO | [09:52] Larissa |
-| FDD-FLOW-03 | docs/FDD.md | Fluxo Técnico | Cinco tentativas totais; quatro retries após 1m/5m/30m/2h, com conflito registrado para 12h | TRANSCRICAO | [09:17] Larissa |
+| FDD-FLOW-03 | docs/FDD.md | Fluxo Técnico | Tentativa inicial e retries após 1m/5m/30m/2h/12h; DLQ após falha do retry após 12h | TRANSCRICAO | [09:17] Larissa |
 | FDD-FLOW-04 | docs/FDD.md | Fluxo Técnico | Replay da DLQ (Dead Letter Queue) com role ADMIN (Administrator) | TRANSCRICAO | [09:36] Larissa |
 | FDD-FLOW-05 | docs/FDD.md | Fluxo Técnico | DLQ preserva payload, motivo da falha e timestamp | TRANSCRICAO | [09:18] Diego |
 | FDD-PAYLOAD-01 | docs/FDD.md | Contrato | Campos básicos do payload JSON (JavaScript Object Notation) | TRANSCRICAO | [09:43] Diego |

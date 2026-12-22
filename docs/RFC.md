@@ -24,7 +24,7 @@ O método `changeStatus` já executa atualização do pedido, histórico e poss�
 1. Estender `changeStatus` para consultar os endpoints ativos do cliente associados ao novo status e inserir snapshots na outbox dentro da transação principal.
 2. Criar `src/worker.ts` como novo entry point proposto, executado em processo separado. O worker fará polling a cada 2 segundos e processará lotes pequenos.
 3. Assinar cada envio com uma secret por endpoint, HMAC-SHA256 (Hash-based Message Authentication Code with Secure Hash Algorithm 256-bit) sobre o payload bruto e headers de identificação.
-4. Aplicar cinco tentativas totais (incluindo a inicial) com quatro retries após `1m`, `5m`, `30m` e `2h`, mover a falha final para uma DLQ (Dead Letter Queue) e permitir replay administrativo. A transcrição também cita um intervalo de `12h`, incompatível com cinco tentativas totais, que não é aplicado nesta interpretação.
+4. Executar a tentativa inicial imediatamente e seguir com retries após `1m`, `5m`, `30m`, `2h` e `12h`. Se o retry após `12h` também falhar, mover o evento para uma DLQ (Dead Letter Queue) e permitir replay administrativo. A contagem total de tentativas permanece uma questão em aberto: confirmar se as cinco tentativas mencionadas na reunião incluem a inicial ou se significam cinco retries além dela.
 5. Expor CRUD (Create, Read, Update, Delete) autenticado de endpoints, consulta de deliveries e replay protegido por role `ADMIN`.
 6. Reutilizar os módulos, schemas Zod, AppError, Pino, middleware centralizado e `requireRole` da aplicação.
 
@@ -46,7 +46,7 @@ Descartada. Reiniciar a instância da API (Application Programming Interface) pe
 
 ### Retry indefinido
 
-Descartado. Cinco tentativas cobrem melhor a indisponibilidade planejada sem manter eventos sem solução indefinidamente.
+Descartado. A progressão finita acordada evita manter eventos sem solução indefinidamente.
 
 ## Questões em aberto
 
@@ -55,6 +55,7 @@ Descartado. Cinco tentativas cobrem melhor a indisponibilidade planejada sem man
 3. **Retenção de deliveries:** a reunião mencionou arquivamento após aproximadamente 30 dias, mas deixou a política fora desta fase; é necessário definir retenção e arquivamento antes da implementação.
 4. **Proteção da secret em repouso:** a secret precisa ser recuperável para assinar os deliveries, mas a reunião não definiu o mecanismo de cifragem e gestão da chave.
 5. **Nova rotação durante o grace period:** a reunião não definiu se uma nova rotação pode ocorrer antes de expirar a secret anterior.
+6. **Contagem das tentativas de retry:** confirmar se as cinco tentativas mencionadas na reunião incluem a tentativa inicial imediata ou se são cinco retries após ela. A progressão acordada é `1m`, `5m`, `30m`, `2h`, `12h`, com envio à DLQ (Dead Letter Queue) após falha do retry após `12h`.
 
 Nenhum desses pontos deve ser tratado como requisito fechado nesta revisão.
 

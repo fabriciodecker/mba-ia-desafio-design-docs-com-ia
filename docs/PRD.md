@@ -79,7 +79,7 @@ Métricas operacionais:
 | PRD-FR-07 | Não inserir evento quando nenhum webhook daquele customer quiser o status novo. |
 | PRD-FR-08 | Renderizar e armazenar o payload no momento da inserção da outbox. |
 | PRD-FR-09 | Entregar eventos em JSON (JavaScript Object Notation) com os headers definidos no FDD (Feature Design Document). |
-| PRD-FR-10 | Executar no máximo cinco tentativas totais por evento: uma inicial e até quatro retries, com esperas de 1m, 5m, 30m e 2h. A transcrição também lista 12h, valor incompatível com cinco tentativas totais e não aplicado nesta interpretação. |
+| PRD-FR-10 | Executar uma tentativa inicial imediata e até cinco retries, após 1m, 5m, 30m, 2h e 12h, respectivamente. Mover para a DLQ (Dead Letter Queue) somente após falha do retry após 12h. A contagem de tentativas totais, incluindo ou não a inicial, está em aberto no RFC (Request for Comments). |
 | PRD-FR-11 | Mover eventos esgotados para a DLQ (Dead Letter Queue). |
 | PRD-FR-12 | Permitir replay manual da DLQ (Dead Letter Queue) por usuário `ADMIN`. |
 | PRD-FR-13 | Consultar os últimos 100 deliveries de um webhook, incluindo resultado, payload, resposta externa e tempo de resposta. |
@@ -134,7 +134,7 @@ Métricas operacionais:
 - Payload acima de 64 KB (kilobytes) é rejeitado.
 - Cada evento tem UUID (Universally Unique Identifier) estável em `X-Event-Id`.
 - A assinatura corresponde ao payload HMAC-SHA256 (Hash-based Message Authentication Code with Secure Hash Algorithm 256-bit).
-- A entrega é tentada cinco vezes conforme a progressão definida.
+- A entrega segue a tentativa inicial e os retries após 1m, 5m, 30m, 2h e 12h; uma falha no retry após 12h move o evento para a DLQ (Dead Letter Queue).
 - A falha final aparece na DLQ (Dead Letter Queue) e pode ser replayada por `ADMIN`.
 - Histórico de delivery retorna payload, resposta, falha e tempo.
 - O histórico mostra ao menos os últimos 100 registros elegíveis.
@@ -144,7 +144,7 @@ Métricas operacionais:
 - Testes unitários da máquina de estados e filtros por status.
 - Testes da transação de `changeStatus` garantindo rollback conjunto da outbox.
 - Testes do worker com destinos sucesso, timeout e erro HTTP (Hypertext Transfer Protocol).
-- Testes das cinco tentativas totais, dos quatro intervalos de retry definidos e da movimentação para DLQ (Dead Letter Queue).
+- Testes da tentativa inicial, dos cinco intervalos de retry definidos e da movimentação para DLQ (Dead Letter Queue) após a falha do retry após 12h.
 - Testes HMAC (Hash-based Message Authentication Code) com payload conhecido, secrets distintas e dupla assinatura durante a janela de rotação de 24 horas.
 - Testes de validação HTTPS (Hypertext Transfer Protocol Secure) e limite de 64 KB (kilobytes).
 - Testes de autenticação e autorização do replay por role.

@@ -8,13 +8,13 @@ Aceita.
 
 Os destinos externos podem ficar temporariamente indisponíveis. A entrega não deve bloquear o worker nem retornar ao estado pendente indefinidamente.
 
-Na reunião foi acordado um teto de cinco tentativas e a progressão `1m`, `5m`, `30m`, `2h`, `12h`. A lista de cinco intervalos conflita com o teto de cinco tentativas totais, pois a primeira tentativa é imediata.
+Na reunião foi acordada a progressão de retry `1m`, `5m`, `30m`, `2h`, `12h`. Como a tentativa inicial é imediata, ainda é necessário confirmar se “cinco tentativas” significa cinco envios no total ou cinco retries após o envio inicial; essa questão está aberta no RFC.
 
 ## Decisão
 
-Executar no máximo cinco tentativas totais por evento: uma inicial imediata e até quatro retries, com intervalos de `1 minuto`, `5 minutos`, `30 minutos` e `2 horas`. A reunião também citou `12 horas`, mas esse quinto intervalo exigiria uma sexta tentativa e, portanto, não é aplicado nesta interpretação.
+Executar uma tentativa inicial imediata e, após cada falha, retries com esperas de `1 minuto`, `5 minutos`, `30 minutos`, `2 horas` e `12 horas`, nessa ordem. Se também falhar o envio após a espera de 12 horas, mover o evento para a DLQ. A contagem total de envios permanece sujeita à questão em aberto no RFC.
 
-Após a quinta falha, mover o evento para uma tabela separada `webhook_dead_letter`, preservando payload, motivo e timestamp. Um endpoint administrativo permitirá replay manual.
+Após falha do retry executado depois do intervalo de `12 horas`, mover o evento para uma tabela separada `webhook_dead_letter`, preservando payload, motivo e timestamp. Um endpoint administrativo permitirá replay manual.
 
 ## Alternativas Consideradas
 
@@ -30,6 +30,6 @@ Após a quinta falha, mover o evento para uma tabela separada `webhook_dead_lett
 - Preserva evidências para diagnóstico e reprocessamento.
 
 **Negativas:**
-- A janela máxima de retries é menor que a janela de quase 15 horas mencionada na reunião, pois a política prioriza o teto explícito de cinco tentativas totais.
+- A janela entre a primeira falha e o retry final é de aproximadamente 14 horas e 36 minutos.
 - Exige lógica de agenda e políticas de replay.
 - Replay manual pode gerar entregas duplicadas, compatíveis com at-least-once.
